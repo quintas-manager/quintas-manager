@@ -16,12 +16,19 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Parámetros requeridos" }, { status: 400 });
   }
 
+  // Parse as noon UTC to match how dates are stored (parseISODateUTC uses 12:00:00Z).
+  // Using midnight UTC (new Date("YYYY-MM-DD")) causes false conflicts when
+  // nueva.fechaInicio === existing.fechaFin, since noon > midnight is true.
+  function parseDate(iso: string): Date {
+    return new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso);
+  }
+
   const conflicto = await prisma.reserva.findFirst({
     where: {
       quintaId,
       estado: { in: ["PENDIENTE", "CONFIRMADA"] },
-      fechaInicio: { lt: new Date(hasta) },
-      fechaFin:    { gt: new Date(desde) },
+      fechaInicio: { lt: parseDate(hasta) },
+      fechaFin:    { gt: parseDate(desde) },
       ...(excludeId ? { id: { not: excludeId } } : {}),
     },
     include: {
