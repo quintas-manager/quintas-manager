@@ -36,3 +36,9 @@ yarn-error.log*
 next-env.d.ts
 
 /src/generated/prisma
+
+# env y backups locales
+.env
+.env.*
+backup-*.sql
+.claude/scheduled_tasks.lock
