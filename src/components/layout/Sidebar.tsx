@@ -159,10 +159,11 @@ function SidebarInner({ userName, userRole, pathname, onClose }: SidebarInnerPro
 interface DashboardShellProps {
   userName: string;
   userRole: string;
+  quintas?: { id: string; nombre: string; colorHex: string }[];
   children: React.ReactNode;
 }
 
-export function DashboardShell({ userName, userRole, children }: DashboardShellProps) {
+export function DashboardShell({ userName, userRole, quintas = [], children }: DashboardShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const isCalendario = pathname === "/calendario";
@@ -213,14 +214,15 @@ export function DashboardShell({ userName, userRole, children }: DashboardShellP
           {/* Calendar legend — visible only on /calendario on mobile */}
           {isCalendario && (
             <div className="flex items-center gap-3 lg:hidden">
-              <span className="flex items-center gap-1">
-                <span className="h-2 w-2 shrink-0 rounded-full bg-green-400" />
-                <span className="text-[10px] text-white/80">El Descanso</span>
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="h-2 w-2 shrink-0 rounded-full bg-sky-400" />
-                <span className="text-[10px] text-white/80">La Tranquila</span>
-              </span>
+              {quintas.map((q) => (
+                <span key={q.id} className="flex items-center gap-1">
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: q.colorHex }}
+                  />
+                  <span className="text-[10px] text-white/80">{q.nombre}</span>
+                </span>
+              ))}
             </div>
           )}
         </header>
