@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useForm, Controller, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
@@ -16,6 +16,7 @@ import { DateRangePicker, type BlockedRange } from "@/components/reservas/DateRa
 import { MonedaInput } from "@/components/ui/MonedaInput";
 import { fetchTipoCambioAction } from "@/lib/actions/dolar";
 import { formatARS } from "@/lib/format";
+import { sugerirPrecio, type Precios } from "@/lib/precios";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -166,6 +167,58 @@ export function ReservaForm({
       })
       .catch(() => setBlockedRanges([]));
   }, [quintaId, reservaId]);
+
+  // ── Precio sugerido según la temporada ────────────────────────────────────
+
+  type EstadoPrecios =
+    | { estado: "idle" | "loading" | "sin-temporada" }
+    | { estado: "ok"; nombre: string; precios: Precios };
+  const [infoPrecios, setInfoPrecios] = useState<EstadoPrecios>({ estado: "idle" });
+  const [montoKey, setMontoKey] = useState(0);
+  const [montoInicial, setMontoInicial] = useState<number | undefined>(
+    defaultValues?.montoTotal as number | undefined,
+  );
+  const [monedaInicial, setMonedaInicial] = useState<"USD" | "ARS">(
+    (defaultValues?.monedaIngreso as "USD" | "ARS") ?? "USD",
+  );
+  const montoActual = watch("montoTotal");
+
+  useEffect(() => {
+    if (mode !== "crear" || !quintaId || !fechaInicio) {
+      setInfoPrecios({ estado: "idle" });
+      return;
+    }
+    let cancelado = false;
+    setInfoPrecios({ estado: "loading" });
+    fetch(`/api/temporadas?${new URLSearchParams({ quintaId, fechaInicio })}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (cancelado) return;
+        setInfoPrecios(
+          d.temporada
+            ? { estado: "ok", nombre: d.temporada.nombre, precios: d.temporada.precios }
+            : { estado: "sin-temporada" },
+        );
+      })
+      .catch(() => { if (!cancelado) setInfoPrecios({ estado: "idle" }); });
+    return () => { cancelado = true; };
+  }, [mode, quintaId, fechaInicio]);
+
+  const sugerencia = useMemo(
+    () =>
+      infoPrecios.estado === "ok" && fechaInicio && fechaFin
+        ? sugerirPrecio(fechaInicio, fechaFin, infoPrecios.precios)
+        : null,
+    [infoPrecios, fechaInicio, fechaFin],
+  );
+
+  function usarPrecioSugerido() {
+    if (!sugerencia) return;
+    setMontoInicial(sugerencia.total);
+    setMonedaInicial("USD");
+    setMontoKey((k) => k + 1); // reinicia el campo con el nuevo valor
+    setValue("tipoAlquiler", sugerencia.tipoPrincipal);
+  }
 
   // ── Disponibilidad check ──────────────────────────────────────────────────
 
@@ -466,13 +519,57 @@ export function ReservaForm({
       {/* ── 7–9. Monto, seña, método de pago ───────────────────────── */}
       <section className="rounded-xl border border-gray-200 bg-white p-5">
         <h2 className="mb-4 text-sm font-semibold text-gray-900">Monto</h2>
+
+        {mode === "crear" && quintaId && fechaInicio && fechaFin && (
+          <div className="mb-4 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm">
+            {infoPrecios.estado === "loading" && (
+              <p className="text-blue-700">Buscando precio de la temporada…</p>
+            )}
+            {infoPrecios.estado === "sin-temporada" && (
+              <p className="text-blue-700">
+                No hay una temporada cargada para esas fechas, así que no hay precio sugerido.
+                Se puede crear en Configuración → Temporadas.
+              </p>
+            )}
+            {infoPrecios.estado === "ok" && !sugerencia && (
+              <p className="text-blue-700">
+                {infoPrecios.nombre} no tiene precios cargados para esta quinta y esa duración.
+              </p>
+            )}
+            {infoPrecios.estado === "ok" && sugerencia && (
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-medium text-blue-900">
+                    Precio sugerido: USD {sugerencia.total.toLocaleString("es-AR", { maximumFractionDigits: 2 })}
+                    <span className="ml-1.5 text-xs font-normal text-blue-700">
+                      · {infoPrecios.nombre} · {sugerencia.noches} {sugerencia.noches === 1 ? "noche" : "noches"}
+                    </span>
+                  </p>
+                  <p className="mt-0.5 text-xs text-blue-700">{sugerencia.detalle.join(" + ")}</p>
+                </div>
+                {montoActual === sugerencia.total ? (
+                  <span className="text-xs font-medium text-green-700">✓ Aplicado</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={usarPrecioSugerido}
+                    className="shrink-0 rounded-lg bg-blue-900 px-3 py-2 text-xs font-medium text-white transition hover:bg-blue-800"
+                  >
+                    Usar este precio
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <MonedaInput
+            key={`monto-${montoKey}`}
             label="Monto total"
             required
             tipoCambioInicial={tc}
-            initialValueUSD={defaultValues?.montoTotal as number | undefined}
-            initialMoneda={(defaultValues?.monedaIngreso as "USD" | "ARS") ?? "USD"}
+            initialValueUSD={montoInicial}
+            initialMoneda={monedaInicial}
             initialARS={defaultValues?.montoTotalARS as number | undefined}
             initialTC={defaultValues?.tipoCambioReserva as number | undefined}
             error={errors.montoTotal?.message}
