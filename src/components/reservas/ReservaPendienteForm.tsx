@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { useForm, Controller } from "react-hook-form";
+import { useCallback, useEffect, useState, useRef } from "react";
+import { useForm, Controller, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -149,24 +149,40 @@ export function ReservaPendienteForm({
 
   // ── Submit ────────────────────────────────────────────────────────────────
 
+  // Si la validación falla, avisar siempre (antes el botón "no hacía nada")
+  const onInvalid = (errs: FieldErrors<ReservaPendienteFormValues>) => {
+    const first = Object.values(errs)[0] as { message?: string } | undefined;
+    toast.error(first?.message || "Revisá los datos: hay campos incompletos o inválidos.");
+  };
+
+  const enviando = useRef(false);
+
   const onSubmit = async (data: ReservaPendienteFormValues) => {
+    if (enviando.current) return;
     if (disponibilidad === "ocupado") {
       toast.error("Las fechas seleccionadas están ocupadas.");
       return;
     }
-    const result = await crearReservaPendiente(data);
-    if (result.success) {
-      toast.success("Reserva pendiente creada");
-      router.push(`/reservas/${"data" in result ? result.data.id : ""}`);
-    } else {
-      toast.error(result.error);
+    enviando.current = true;
+    try {
+      const result = await crearReservaPendiente(data);
+      if (result.success) {
+        toast.success("Reserva pendiente creada");
+        router.push(`/reservas/${"data" in result ? result.data.id : ""}`);
+      } else {
+        toast.error(result.error);
+      }
+    } catch {
+      toast.error("No se pudo guardar. Revisá tu conexión o volvé a iniciar sesión e intentá de nuevo.");
+    } finally {
+      enviando.current = false;
     }
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+    <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-6">
 
       {/* Warning banner */}
       <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
@@ -271,7 +287,7 @@ export function ReservaPendienteForm({
           <div>
             <Label>Cantidad de personas</Label>
             <select
-              {...register("cantidadPersonas", { valueAsNumber: true })}
+              {...register("cantidadPersonas", { setValueAs: (v) => (v === "" || v == null ? null : Number(v)) })}
               className={inputCls(errors.cantidadPersonas?.message)}
             >
               <option value="">— Seleccioná —</option>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { useForm, Controller } from "react-hook-form";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useForm, Controller, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -210,33 +210,49 @@ export function ReservaForm({
 
   // ── Submit ────────────────────────────────────────────────────────────────
 
+  // Si la validación falla, avisar siempre (antes el botón "no hacía nada")
+  const onInvalid = (errs: FieldErrors<ReservaFormValues>) => {
+    const first = Object.values(errs)[0] as { message?: string } | undefined;
+    toast.error(first?.message || "Revisá los datos: hay campos incompletos o inválidos.");
+  };
+
+  const enviando = useRef(false);
+
   const onSubmit = async (data: ReservaFormValues) => {
+    if (enviando.current) return; // evita doble envío (tap móvil + click)
     if (disponibilidad === "ocupado") {
       toast.error("Las fechas seleccionadas están ocupadas.");
       return;
     }
-    const result =
-      mode === "editar" && reservaId
-        ? await actualizarReserva(reservaId, data)
-        : await crearReserva(data);
+    enviando.current = true;
+    try {
+      const result =
+        mode === "editar" && reservaId
+          ? await actualizarReserva(reservaId, data)
+          : await crearReserva(data);
 
-    if (result.success) {
-      toast.success(mode === "editar" ? "Reserva actualizada" : "Reserva creada");
-      const d = "data" in result ? result.data : null;
-      if (d && "senaPagoId" in d && d.senaPagoId) {
-        router.push(`/pagos/distribuir?pagoId=${d.senaPagoId}`);
+      if (result.success) {
+        toast.success(mode === "editar" ? "Reserva actualizada" : "Reserva creada");
+        const d = "data" in result ? result.data : null;
+        if (d && "senaPagoId" in d && d.senaPagoId) {
+          router.push(`/pagos/distribuir?pagoId=${d.senaPagoId}`);
+        } else {
+          router.push(`/reservas/${d?.id ?? reservaId}`);
+        }
       } else {
-        router.push(`/reservas/${d?.id ?? reservaId}`);
+        toast.error(result.error);
       }
-    } else {
-      toast.error(result.error);
+    } catch {
+      toast.error("No se pudo guardar. Revisá tu conexión o volvé a iniciar sesión e intentá de nuevo.");
+    } finally {
+      enviando.current = false;
     }
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 pb-24 md:pb-6">
+    <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-6 pb-24 md:pb-6">
 
       {/* TC Banner */}
       {tc > 0 && (
@@ -351,7 +367,7 @@ export function ReservaForm({
             <div>
               <Label>Cantidad de personas</Label>
               <select
-                {...register("cantidadPersonas", { valueAsNumber: true })}
+                {...register("cantidadPersonas", { setValueAs: (v) => (v === "" || v == null ? null : Number(v)) })}
                 className={inputCls(errors.cantidadPersonas?.message)}
               >
                 <option value="">— Seleccioná —</option>

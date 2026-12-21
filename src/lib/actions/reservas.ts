@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { rangoConflicto } from "@/lib/fechas";
 import {
   reservaSchema,
   reservaPendienteSchema,
@@ -39,8 +40,7 @@ async function checkConflicto(
     where: {
       quintaId,
       estado: { in: ["PENDIENTE", "CONFIRMADA"] },
-      fechaInicio: { lt: fechaFin },
-      fechaFin:    { gt: fechaInicio },
+      ...rangoConflicto(fechaInicio, fechaFin),
       ...(excludeId ? { id: { not: excludeId } } : {}),
     },
     include: { cliente: { select: { nombre: true, apellido: true } } },

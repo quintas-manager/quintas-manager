@@ -96,6 +96,20 @@ export function DateRangePicker({
     return blockedRanges.find((r) => iso >= r.start && iso < r.end) ?? null;
   }
 
+  // Al elegir la salida: el día queda bloqueado solo si el rango [inicio, día]
+  // pisa otra reserva. Así se puede salir el mismo día que otro ingresa
+  // (salida 10 hs / ingreso 14 hs) y no se puede cruzar una reserva existente.
+  function endBlocked(iso: string): boolean {
+    const lo = iso < startDate ? iso : startDate;
+    const hi = iso < startDate ? startDate : iso;
+    return blockedRanges.some((r) => r.start < hi && r.end > lo);
+  }
+
+  function isDisabled(iso: string): boolean {
+    if (step === 1 && startDate) return endBlocked(iso);
+    return !!getBlockedRange(iso);
+  }
+
   // Displayed range: hover provides end preview while picking end date
   const dispEnd = step === 1 && hover ? hover : (endDate || null);
 
@@ -127,7 +141,7 @@ export function DateRangePicker({
   // ── Click handler ─────────────────────────────────────────────────────────
 
   function handleClick(iso: string, current: boolean) {
-    if (!current || getBlockedRange(iso)) return;
+    if (!current || isDisabled(iso)) return;
 
     if (step === 0) {
       onChange(iso, "");
@@ -197,8 +211,10 @@ export function DateRangePicker({
           {weeks.map((week, wi) => (
             <div key={wi} className="grid grid-cols-7">
               {week.map((cell, col) => {
-                const blockedRange = cell.current ? getBlockedRange(cell.iso) : null;
-                const blk          = !!blockedRange;
+                const disabled     = cell.current && isDisabled(cell.iso);
+                // Solo se pinta como ocupado si realmente está bloqueado ahora
+                const blockedRange = disabled ? getBlockedRange(cell.iso) : null;
+                const blk          = disabled;
                 const isPendiente  = blockedRange?.estado === "PENDIENTE";
                 const start        = cell.current && isStart(cell.iso);
                 const end          = cell.current && isEnd(cell.iso);
@@ -245,8 +261,9 @@ export function DateRangePicker({
                         cell.current && !start && !end && !mid && !blk &&
                           "cursor-pointer text-gray-900 hover:bg-gray-100",
                         mid && !start && !end && "text-gray-800",
-                        blk && !isPendiente && "cursor-not-allowed bg-gray-200 text-gray-400 line-through",
-                        blk && isPendiente  && "cursor-not-allowed bg-yellow-100 text-yellow-700",
+                        blk && !blockedRange && "cursor-not-allowed text-gray-300",
+                        blk && blockedRange && !isPendiente && "cursor-not-allowed bg-gray-200 text-gray-400 line-through",
+                        blk && blockedRange && isPendiente  && "cursor-not-allowed bg-yellow-100 text-yellow-700",
                         isToday && !start && !end && !blk && "ring-1 ring-inset ring-gray-400 font-semibold",
                         step === 1 && cell.current && !blk && !start && !end &&
                           "cursor-pointer",

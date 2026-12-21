@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { rangoConflicto } from "@/lib/fechas";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -27,8 +28,7 @@ export async function GET(req: NextRequest) {
     where: {
       quintaId,
       estado: { in: ["PENDIENTE", "CONFIRMADA"] },
-      fechaInicio: { lt: parseDate(hasta) },
-      fechaFin:    { gt: parseDate(desde) },
+      ...rangoConflicto(parseDate(desde), parseDate(hasta)),
       ...(excludeId ? { id: { not: excludeId } } : {}),
     },
     include: {
