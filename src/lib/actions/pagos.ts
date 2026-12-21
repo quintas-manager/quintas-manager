@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { hoyArgentinaUTC } from "@/lib/fechas";
 import { pagoSchema, type PagoFormValues } from "@/lib/schemas/pagos";
 
 type Ok<T> = { success: true; data: T };
@@ -134,7 +135,7 @@ export async function crearPagoConDistribucion(
     };
   }
 
-  const now = new Date();
+  const now = hoyArgentinaUTC();
 
   await prisma.$transaction(async (tx) => {
     const pago = await tx.pago.create({
@@ -195,7 +196,7 @@ export async function crearDistribucionParaPago(
   if (!pago)             return { success: false, error: "Pago no encontrado" };
   if (pago.distribucion) return { success: false, error: "Este pago ya tiene distribución" };
 
-  const now = new Date();
+  const now = hoyArgentinaUTC();
 
   await prisma.$transaction(async (tx) => {
     await tx.distribucion.create({

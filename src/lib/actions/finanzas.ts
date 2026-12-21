@@ -74,8 +74,8 @@ export interface MesCalculado {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function mesRange(mes: number, anio: number) {
-  const inicio = new Date(anio, mes - 1, 1);
-  const fin    = new Date(anio, mes, 0, 23, 59, 59, 999);
+  const inicio = new Date(Date.UTC(anio, mes - 1, 1));
+  const fin    = new Date(Date.UTC(anio, mes, 0, 23, 59, 59, 999));
   return { inicio, fin };
 }
 
@@ -254,15 +254,15 @@ export async function getMesesConActividad(quintaId: string): Promise<MesResumen
 
   for (const p of pagos) {
     const d = new Date(p.fecha);
-    const key = `${d.getFullYear()}-${d.getMonth() + 1}`;
-    if (!map.has(key)) map.set(key, { mes: d.getMonth() + 1, anio: d.getFullYear(), ingresos: 0, gastos: 0 });
+    const key = `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}`;
+    if (!map.has(key)) map.set(key, { mes: d.getUTCMonth() + 1, anio: d.getUTCFullYear(), ingresos: 0, gastos: 0 });
     map.get(key)!.ingresos += Number(p.montoUSD ?? p.monto);
   }
 
   for (const g of gastos) {
     const d = new Date(g.fecha);
-    const key = `${d.getFullYear()}-${d.getMonth() + 1}`;
-    if (!map.has(key)) map.set(key, { mes: d.getMonth() + 1, anio: d.getFullYear(), ingresos: 0, gastos: 0 });
+    const key = `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}`;
+    if (!map.has(key)) map.set(key, { mes: d.getUTCMonth() + 1, anio: d.getUTCFullYear(), ingresos: 0, gastos: 0 });
     map.get(key)!.gastos += Number(g.montoUSD ?? g.monto);
   }
 

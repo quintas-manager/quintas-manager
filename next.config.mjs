@@ -12,11 +12,10 @@ const withPWA = require('next-pwa')({
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Los errores de TIPOS frenan el build (antes estaban silenciados).
+  // El lint no bloquea el deploy: hay variables sin usar pendientes de limpiar.
   eslint: {
     ignoreDuringBuilds: true,
-  },
-  typescript: {
-    ignoreBuildErrors: true,
   },
 };
 

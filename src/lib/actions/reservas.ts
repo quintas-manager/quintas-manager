@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { rangoConflicto } from "@/lib/fechas";
+import { rangoConflicto, hoyArgentinaUTC } from "@/lib/fechas";
 import {
   reservaSchema,
   reservaPendienteSchema,
@@ -75,7 +75,7 @@ export async function crearReserva(raw: ReservaFormValues): Promise<Result<{ id:
   }
 
   const seña = data.sena ?? null;
-  const now  = new Date();
+  const now  = hoyArgentinaUTC();
 
   const { reserva, senaPagoId } = await prisma.$transaction(async (tx) => {
     const r = await tx.reserva.create({
@@ -102,7 +102,7 @@ export async function crearReserva(raw: ReservaFormValues): Promise<Result<{ id:
         cargoMascotaARS:    data.tieneMascota ? (data.cargoMascotaARS ?? 20000) : null,
         cargoMascotaUSD:    data.tieneMascota ? (data.cargoMascotaUSD ?? null) : null,
         cargoMascotaPagado: data.cargoMascotaPagado ?? false,
-        fechaPagoMascota:   data.cargoMascotaPagado ? new Date() : null,
+        fechaPagoMascota:   data.cargoMascotaPagado ? hoyArgentinaUTC() : null,
         cantidadPersonas: data.cantidadPersonas ?? null,
       },
     });
@@ -188,7 +188,7 @@ export async function actualizarReserva(
       cargoMascotaARS:    data.tieneMascota ? (data.cargoMascotaARS ?? 20000) : null,
       cargoMascotaUSD:    data.tieneMascota ? (data.cargoMascotaUSD ?? null) : null,
       cargoMascotaPagado: data.cargoMascotaPagado ?? false,
-      fechaPagoMascota:   data.cargoMascotaPagado ? new Date() : null,
+      fechaPagoMascota:   data.cargoMascotaPagado ? hoyArgentinaUTC() : null,
       cantidadPersonas: data.cantidadPersonas ?? null,
     },
   });
@@ -279,7 +279,7 @@ export async function confirmarConMonto(
 
   const data = parsed.data;
   const seña = data.sena ?? null;
-  const now  = new Date();
+  const now  = hoyArgentinaUTC();
 
   await prisma.$transaction(async (tx) => {
     await tx.reserva.update({
@@ -328,7 +328,7 @@ export async function marcarCargoMascotaPagado(id: string): Promise<Result> {
   await getSession();
   await prisma.reserva.update({
     where: { id },
-    data: { cargoMascotaPagado: true, fechaPagoMascota: new Date() },
+    data: { cargoMascotaPagado: true, fechaPagoMascota: hoyArgentinaUTC() },
   });
   revalidatePath(`/reservas/${id}`);
   revalidatePath("/reservas");
@@ -340,11 +340,24 @@ export async function marcarCargoMascotaPagado(id: string): Promise<Result> {
 
 export async function eliminarReserva(id: string): Promise<Result> {
   await getSession();
-  await prisma.pago.deleteMany({ where: { reservaId: id } });
-  await prisma.reserva.delete({ where: { id } });
+  try {
+    // Todo o nada: pagos y sus distribuciones se borran junto con la reserva
+    await prisma.$transaction(async (tx) => {
+      const pagos = await tx.pago.findMany({ where: { reservaId: id }, select: { id: true } });
+      const pagoIds = pagos.map((p) => p.id);
+      if (pagoIds.length > 0) {
+        await tx.distribucion.deleteMany({ where: { pagoId: { in: pagoIds } } });
+        await tx.pago.deleteMany({ where: { reservaId: id } });
+      }
+      await tx.reserva.delete({ where: { id } });
+    });
+  } catch {
+    return { success: false, error: "No se pudo eliminar la reserva. Intentá de nuevo." };
+  }
   revalidatePath("/reservas");
   revalidatePath("/calendario");
   revalidatePath("/dashboard");
+  revalidatePath("/finanzas");
   return { success: true, data: undefined };
 }
 

@@ -56,7 +56,6 @@ export default async function ReservaDetailPage({ params }: { params: { id: stri
   const puedeCancelar = ["PENDIENTE", "CONFIRMADA"].includes(reserva.estado);
   const puedeEditar   = puedeCancelar;
   const puedeConfirmar = reserva.estado === "PENDIENTE";
-  const isAdmin = session?.user.role === "ADMIN";
 
   const totalPagado = reserva.pagos.reduce((acc, p) => acc + Number(p.montoUSD ?? p.monto), 0);
   const saldoPendiente = Number(reserva.montoTotal) - totalPagado;
@@ -381,7 +380,7 @@ export default async function ReservaDetailPage({ params }: { params: { id: stri
       </div>
 
       {/* Cancel zone */}
-      {puedeCancelar && (isAdmin || true) && (
+      {puedeCancelar && (
         <div className="rounded-xl border border-red-100 bg-red-50 p-5">
           <h3 className="text-sm font-semibold text-red-800 mb-1">Zona de riesgo</h3>
           <p className="text-xs text-red-600 mb-3">
